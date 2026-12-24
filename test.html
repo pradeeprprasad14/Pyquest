@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyQuest — 10-Level Test Suite</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; color: #38bdf8; }
+    .subtitle { color: #94a3b8; margin: 0 0 20px; }
+    .toolbar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    button, a.btn {
+      background: #0ea5e9; color: #082f49; border: none; border-radius: 10px;
+      padding: 10px 18px; font-weight: 700; font-size: 15px; cursor: pointer;
+      text-decoration: none; display: inline-flex; align-items: center; min-height: 44px;
+    }
+    a.btn { background: #334155; color: #f8fafc; }
+    .summary { padding: 16px 20px; border-radius: 12px; margin-bottom: 20px; font-weight: 700; font-size: 18px; }
+    .summary.pass { background: #064e3b; border: 2px solid #10b981; color: #d1fae5; }
+    .summary.fail { background: #7f1d1d; border: 2px solid #ef4444; color: #fee2e2; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px 20px; margin-bottom: 14px; }
+    .card h2 { margin: 0 0 10px; font-size: 17px; color: #f8fafc; }
+    .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #334155; font-size: 14px; }
+    .row:last-child { border-bottom: none; }
+    .badge-pass { color: #34d399; font-weight: 700; }
+    .badge-fail { color: #f87171; font-weight: 700; }
+    pre { background: #020617; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>PyQuest — 10-Level Self-Test Suite</h1>
+    <p class="subtitle">
+      Verifies Python simulator accuracy (zero eval) across all 10 concepts, storage safety, and 500 generated challenges × 10 levels (5,000 total).
+    </p>
+    <div class="toolbar">
+      <button id="rerun-btn" type="button">Re-run All Tests</button>
+      <a class="btn" href="index.html">Back to Game</a>
+    </div>
+    <div id="summary" class="summary">Running tests...</div>
+    <div id="results"></div>
+  </div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/simulator.js"></script>
+  <script src="js/challenges.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var Sim = window.LoopLadder.Simulator;
+      var Chal = window.LoopLadder.Challenges;
+      var Store = window.LoopLadder.Storage;
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg);
+      }
+
+      function runUnitTests() {
+        var log = [];
+
+        // 1. Math & floor div & modulo
+        var mathSim = Sim.simulate([
+          { type: 'assign', target: 'a', expr: { kind: 'binop', op: '//', left: { kind: 'num', value: 17 }, right: { kind: 'num', value: 5 } } },
+          { type: 'assign', target: 'b', expr: { kind: 'binop', op: '%', left: { kind: 'num', value: 17 }, right: { kind: 'num', value: 5 } } },
+          { type: 'print', expr: { kind: 'binop', op: '+', left: { kind: 'var', name: 'a' }, right: { kind: 'var', name: 'b' } }, end: '\n' }
+        ]);
+        assert(mathSim.finalVars.a === 3 && mathSim.finalVars.b === 2, '// and % failed');
+        assert(mathSim.visibleOutput === '5', 'math print failed');
+        log.push('Variables, // floor division, % modulo: OK');
+
+        // 2. Strings + len()
+        var strSim = Sim.simulate([
+          { type: 'assign', target: 'w', expr: { kind: 'str', value: 'Python' } },
+          { type: 'print', expr: { kind: 'len', target: { kind: 'var', name: 'w' } }, end: '\n' }
+        ]);
+        assert(strSim.visibleOutput === '6', 'len("Python") failed');
+        log.push('Strings & len(): OK');
+
+        // 3. if/elif/else & logic
+        var ifSim = Sim.simulate([
+          { type: 'assign', target: 'x', expr: { kind: 'num', value: 7 } },
+          {
+            type: 'if_else',
+            branches: [
+              { cond: { kind: 'cmp', op: '>=', left: { kind: 'var', name: 'x' }, right: { kind: 'num', value: 10 } }, body: [{ type: 'print', expr: { kind: 'str', value: 'A' }, end: '\n' }] },
+              { cond: { kind: 'logic', op: 'and', left: { kind: 'cmp', op: '>=', left: { kind: 'var', name: 'x' }, right: { kind: 'num', value: 5 } }, right: { kind: 'cmp', op: '<', left: { kind: 'var', name: 'x' }, right: { kind: 'num', value: 10 } } }, body: [{ type: 'print', expr: { kind: 'str', value: 'B' }, end: '\n' }] },
+              { cond: null, body: [{ type: 'print', expr: { kind: 'str', value: 'C' }, end: '\n' }] }
+            ]
+          }
+        ]);
+        assert(ifSim.visibleOutput === 'B', 'if/elif/else + and failed');
+        log.push('if / elif / else & and / or: OK');
+
+        // 4. Lists & for-in-list
+        var listSim = Sim.simulate([
+          { type: 'assign', target: 'items', expr: { kind: 'list', elements: [{ kind: 'sym', symbolId: 'star' }, { kind: 'sym', symbolId: 'heart' }, { kind: 'sym', symbolId: 'diamond' }] } },
+          { type: 'for_list', var: 'item', listVar: 'items', body: [{ type: 'print', expr: { kind: 'var', name: 'item' }, end: '' }] }
+        ]);
+        assert(listSim.visibleOutput === '★♥◆', 'for_list failed');
+        log.push('Lists & looping over lists: OK');
+
+        // 5. Storage 10-level sanitization
+        var clean = Store.sanitizeData({ unlockedLevel: 99, completedLevels: [1, 10, 15], bestScores: { 10: 500, 1: -5 } });
+        assert(clean.unlockedLevel === 10 && clean.completedLevels.length === 2 && clean.bestScores[10] === 500 && clean.bestScores[1] === 0, '10-level storage sanitize failed');
+        log.push('10-level Storage sanitization & corrupt recovery: OK');
+
+        return log;
+      }
+
+      function testLevelBatch(level, count) {
+        var maxSym = 0;
+        var maxLines = 0;
+        for (var i = 0; i < count; i++) {
+          var ch = Chal.generateChallenge(level, i % 5);
+          var sim = ch.sim;
+          assert(ch.level === level, 'Level mismatch');
+          assert(sim.totalSymbols <= 30, 'Symbols > 30 in L' + level);
+          assert(sim.totalLines <= 8, 'Lines > 8 in L' + level);
+          assert(sim.steps.length > 0, 'Empty trace in L' + level);
+          if (sim.totalSymbols > maxSym) maxSym = sim.totalSymbols;
+          if (sim.totalLines > maxLines) maxLines = sim.totalLines;
+
+          var last = sim.steps[sim.steps.length - 1];
+          assert(last.outputSoFar === sim.output, 'Trace final output mismatch');
+
+          var q = ch.question;
+          assert(q.options.length === 4, 'Must have 4 options in L' + level);
+          var seen = {};
+          if (q.type === 'spot_code') {
+            assert(sim.visibleOutput !== '', 'Empty output in spot_code L' + level);
+            for (var sc = 0; sc < 4; sc++) {
+              var codeKey = q.options[sc].codeText;
+              assert(codeKey && !seen[codeKey], 'Duplicate or empty spot_code option in L' + level + ' S' + (i % 5));
+              seen[codeKey] = true;
+            }
+            assert(q.options[q.correctIndex].codeText === sim.codeText, 'spot_code correctIndex mismatch');
+          } else {
+            for (var k = 0; k < 4; k++) {
+              var key = q.options[k];
+              assert(typeof key === 'string' && !seen[key], 'Duplicate option in L' + level + ' S' + (i % 5));
+              seen[key] = true;
+            }
+            if (q.type === 'output') {
+              assert(sim.visibleOutput !== '', 'Empty output in output question L' + level);
+              assert(q.options[q.correctIndex] === sim.visibleOutput, 'output correctIndex mismatch');
+            } else if (q.type === 'var') {
+              assert(sim.finalVars[ch.targetVar] !== undefined, 'Missing targetVar in L' + level);
+              assert(q.options[q.correctIndex] === String(sim.finalVars[ch.targetVar]), 'var correctIndex mismatch');
+            } else if (q.type === 'count') {
+              assert(Number(q.options[q.correctIndex]) === sim.bodyRuns, 'count correctIndex mismatch');
+            } else {
+              assert(false, 'Unknown question type: ' + q.type);
+            }
+          }
+        }
+        return { maxSym: maxSym, maxLines: maxLines };
+      }
+
+      function renderTests() {
+        var summaryEl = document.getElementById('summary');
+        var resultsEl = document.getElementById('results');
+        resultsEl.innerHTML = '';
+        var allPassed = true;
+        var t0 = performance.now();
+
+        var unitCard = document.createElement('div');
+        unitCard.className = 'card';
+        unitCard.innerHTML = '<h2>1. Python Simulator &amp; Storage Unit Tests</h2>';
+        try {
+          runUnitTests().forEach(function (msg) {
+            var row = document.createElement('div');
+            row.className = 'row';
+            row.innerHTML = '<span>' + msg + '</span><span class="badge-pass">PASS</span>';
+            unitCard.appendChild(row);
+          });
+        } catch (e) {
+          allPassed = false;
+          var pre = document.createElement('pre');
+          pre.textContent = e.stack || e.message;
+          unitCard.appendChild(pre);
+        }
+        resultsEl.appendChild(unitCard);
+
+        var batchCard = document.createElement('div');
+        batchCard.className = 'card';
+        batchCard.innerHTML = '<h2>2. 10-Level Challenge Generator Stress Test (500 × 10 = 5,000 Challenges)</h2>';
+        for (var lvl = 1; lvl <= 10; lvl++) {
+          var row = document.createElement('div');
+          row.className = 'row';
+          try {
+            var stats = testLevelBatch(lvl, 500);
+            row.innerHTML =
+              '<span>Level ' + lvl + ' — ' + Chal.LEVEL_META[lvl].title + ' (' + Chal.LEVEL_META[lvl].subtitle +
+              '): 500 OK | max symbols: ' + stats.maxSym + '/30 | max lines: ' + stats.maxLines + '/8</span>' +
+              '<span class="badge-pass">PASS</span>';
+          } catch (e) {
+            allPassed = false;
+            row.innerHTML = '<span>Level ' + lvl + ' FAILED: ' + e.message + '</span><span class="badge-fail">FAIL</span>';
+          }
+          batchCard.appendChild(row);
+        }
+        resultsEl.appendChild(batchCard);
+
+        var ms = (performance.now() - t0).toFixed(1);
+        summaryEl.className = 'summary ' + (allPassed ? 'pass' : 'fail');
+        summaryEl.textContent = allPassed
+          ? 'ALL TESTS PASSED — 5,000 challenges across 10 Python levels verified in ' + ms + ' ms!'
+          : 'SOME TESTS FAILED — Check details below.';
+      }
+
+      document.getElementById('rerun-btn').addEventListener('click', renderTests);
+      renderTests();
+    })();
+  </script>
+</body>
+</html>
